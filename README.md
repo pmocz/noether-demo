@@ -90,5 +90,5 @@ uv run noether init            # copies Noether's Lean project into lean/ and fe
 uv run noether check kernels   # writes lean/Noether/Generated/, and a stub for anything unproved
 ```
 
-Commit `lean/` except `lean/.lake/`. `noether init` copies Noether's Lean library into
-`lean/Noether/`, so after upgrading noether, copy the new library over the old one.
+Commit `lean/` except `lean/.lake/`. After upgrading noether, run `noether init` again: it
+updates the copy of Noether's library in `lean/` and leaves your theorems and hand proofs alone.

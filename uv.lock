@@ -262,7 +262,7 @@ wheels = [
 [[package]]
 name = "noether"
 version = "0.1.0"
-source = { git = "https://github.com/pmocz/noether?rev=9b8ba2212fa281d28496f19c010fcb0f3729e862#9b8ba2212fa281d28496f19c010fcb0f3729e862" }
+source = { git = "https://github.com/pmocz/noether?rev=73ff08e890b5f64333fc6acbb7ec1c1cc4286a8a#73ff08e890b5f64333fc6acbb7ec1c1cc4286a8a" }
 dependencies = [
     { name = "jax", version = "0.6.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "jax", version = "0.10.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
@@ -291,7 +291,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "jax", specifier = ">=0.6" },
-    { name = "noether", git = "https://github.com/pmocz/noether?rev=9b8ba2212fa281d28496f19c010fcb0f3729e862" },
+    { name = "noether", git = "https://github.com/pmocz/noether?rev=73ff08e890b5f64333fc6acbb7ec1c1cc4286a8a" },
 ]
 
 [package.metadata.requires-dev]
