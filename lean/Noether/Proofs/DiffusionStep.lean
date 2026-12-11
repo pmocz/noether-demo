@@ -1,5 +1,5 @@
 import Noether
-import Noether.Generated.Smooth
+import Noether.Generated.DiffusionStep
 
 /-!
 Hand-written proofs for obligations that `noether_auto` could not discharge.
@@ -13,9 +13,9 @@ open Noether Noether.Tensor
 
 namespace Noether.Generated
 
--- noether: smooth_maximum_principle_u stmt-hash=bc3df283d91c
-theorem smooth_maximum_principle_u {n : ℕ} (u : Tensor [n]) (k : ℝ) (hyp0 : k ≥ (0 : ℝ)) (hyp1 : k ≤ (0.5 : ℝ)) :
-    ∀ i0, ((((smooth u k) : Tensor [n]) i0) ≤ (Tensor.maximum u)) ∧ ((((smooth u k) : Tensor [n]) i0) ≥ (Tensor.minimum u)) := by
+-- noether: diffusion_step_maximum_principle_u stmt-hash=7fede9f14fba
+theorem diffusion_step_maximum_principle_u {n : ℕ} (u : Tensor [n]) (k : ℝ) (hyp0 : k ≥ (0 : ℝ)) (hyp1 : k ≤ (0.5 : ℝ)) :
+    ∀ i0, ((((diffusion_step u k) : Tensor [n]) i0) ≤ (Tensor.maximum u)) ∧ ((((diffusion_step u k) : Tensor [n]) i0) ≥ (Tensor.minimum u)) := by
   intro i
   -- Each cell's new value is a convex combination of three old values (the weights
   -- `1 - 2k`, `k`, `k` are non-negative and sum to one), so it lies between their
@@ -26,7 +26,7 @@ theorem smooth_maximum_principle_u {n : ℕ} (u : Tensor [n]) (k : ℝ) (hyp0 : 
   obtain ⟨hr, gr⟩ := bounds (-1)
   have hc := le_maximum u i
   have gc := minimum_le u i
-  simp only [smooth, add_apply, mul_apply, replicate_apply]
+  simp only [diffusion_step, add_apply, mul_apply, replicate_apply]
   have w : 0 ≤ 1 - 2 * k := by linarith
   constructor
   · nlinarith [mul_nonneg w (sub_nonneg.2 hc), mul_nonneg hyp0 (sub_nonneg.2 hl),

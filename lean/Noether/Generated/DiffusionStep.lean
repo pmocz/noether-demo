@@ -18,7 +18,7 @@ namespace Noether.Generated
 -- five times Lean's default budget.
 set_option maxHeartbeats 1000000
 
-@[noether_simp] noncomputable def smooth {n : ℕ} (u : Tensor [n]) (k : ℝ) : Tensor [n] :=
+@[noether_simp] noncomputable def diffusion_step {n : ℕ} (u : Tensor [n]) (k : ℝ) : Tensor [n] :=
   let t0 : ℝ := ((2 : ℝ) * k)
   let t1 : ℝ := ((1 : ℝ) - t0)
   let t2 : Tensor [n] := ((Tensor.replicate t1) * u)
@@ -33,8 +33,8 @@ set_option maxHeartbeats 1000000
 /-- `preserves nonneg(u)`
     Source: kernels/diffusion.py
 -/
-theorem smooth_preserves_nonneg_u {n : ℕ} (u : Tensor [n]) (k : ℝ) (hyp0 : k ≥ (0 : ℝ)) (hyp1 : k ≤ (0.5 : ℝ)) (hyp2 : Tensor.Nonneg u) :
-    Tensor.Nonneg (smooth u k) := by
+theorem diffusion_step_preserves_nonneg_u {n : ℕ} (u : Tensor [n]) (k : ℝ) (hyp0 : k ≥ (0 : ℝ)) (hyp1 : k ≤ (0.5 : ℝ)) (hyp2 : Tensor.Nonneg u) :
+    Tensor.Nonneg (diffusion_step u k) := by
   noether_auto
 
 

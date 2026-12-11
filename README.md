@@ -24,11 +24,11 @@ def advect(u, c):
 |---|---|---|
 | `advect` | conserves `sum(u)`, shift-equivariant, linear in `u` | automatic |
 | `diffuse` | conserves `sum(u)`, shift-equivariant, linear in `u` | automatic |
-| `smooth` | keeps `u >= 0`, for `0 <= k <= 1/2` | automatic |
-| `smooth` | maximum principle, for `0 <= k <= 1/2` | hand proof in `lean/Noether/Proofs/Smooth.lean` |
+| `diffusion_step` | keeps `u >= 0`, for `0 <= k <= 1/2` | automatic |
+| `diffusion_step` | maximum principle, for `0 <= k <= 1/2` | hand proof in `lean/Noether/Proofs/DiffusionStep.lean` |
 | `clamp_unit` | idempotent, keeps `u >= 0` | automatic |
 | `advect_sign_slip` | conserves `sum(u)`: **false**, must fail | negative control |
-| `smooth_past_cfl` | keeps `u >= 0` for `k <= 1`: **false**, must fail | negative control |
+| `diffusion_step_past_cfl` | keeps `u >= 0` for `k <= 1`: **false**, must fail | negative control |
 
 The two negative controls in `kernels/broken.py` carry `expect_fail`. CI passes while they
 fail and fails if either ever proves, which would mean the prover had stopped telling true from
