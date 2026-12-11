@@ -60,13 +60,17 @@ Open a pull request with one of these changes and watch the check:
 
 - **Rename a variable** in `advect`, say `flux` to `f`. JAX lowers it to the same program, so
   the theorem is unchanged and the proof comes from the cache.
-- **Flip a sign**: change `flux - jnp.roll(flux, 1)` to `flux + jnp.roll(flux, 1)`. The drift
-  check fails first, because the theorem changed. Run `noether emit kernels`, commit
+- **Flip a sign**: change `flux - jnp.roll(flux, 1)` to `flux + jnp.roll(flux, 1)`. The
+  drift check fails, because the theorem changed. Run `noether emit kernels`, commit
   `lean/Noether/Generated/`, and the proof step fails with an annotation on `advect` saying
-  conservation no longer holds.
-- **Loosen the stability bound** in `diffusion.py` to `le(k, 1.0)`. Positivity and the
-  maximum principle stop holding, and the hand proof's recorded statement no longer matches, so
-  Noether reports it as stale rather than reusing it.
+  conservation no longer holds. The numerical test of the total catches this one too, on its
+  64 cells.
+- **Loosen the stability bound** in `diffusion.py` to `le(k, 1.0)`. The numerical tests still
+  pass: they try `k = 0.25` and `0.3`, where the scheme is fine. The proofs cover every `k` the
+  assumptions allow, so positivity fails, and the hand proof of the maximum principle is
+  reported as stale, because it was written for the old statement.
+
+Every check runs even when an earlier one fails, so the pull request shows all of them.
 
 ## Running it locally
 
