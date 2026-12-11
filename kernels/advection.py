@@ -17,5 +17,5 @@ from noether import Conserves, Equivariant, Linear, prove, shift, sum
 )
 def advect(u, c):
     """One upwind step of `u_t + a u_x = 0`, with `c = a dt / dx`."""
-    flux = c * u
-    return u - (flux - jnp.roll(flux, 1))
+    f = c * u
+    return u - (f - jnp.roll(f, 1))
