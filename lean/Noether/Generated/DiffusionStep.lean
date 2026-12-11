@@ -30,6 +30,13 @@ set_option maxHeartbeats 1000000
   let t8 : Tensor [n] := (t5 + t7)
   t8
 
+/-- `conserves sum(u)`
+    Source: kernels/diffusion.py
+-/
+theorem diffusion_step_conserves_u {n : ℕ} (u : Tensor [n]) (k : ℝ) (hyp0 : k ≥ (0 : ℝ)) (hyp1 : k ≤ (0.5 : ℝ)) :
+    (Tensor.sum (diffusion_step u k)) = (Tensor.sum u) := by
+  noether_auto
+
 /-- `preserves nonneg(u)`
     Source: kernels/diffusion.py
 -/

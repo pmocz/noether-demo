@@ -24,11 +24,16 @@ def advect(u, c):
 |---|---|---|
 | `advect` | conserves `sum(u)`, shift-equivariant, linear in `u` | automatic |
 | `diffuse` | conserves `sum(u)`, shift-equivariant, linear in `u` | automatic |
-| `diffusion_step` | keeps `u >= 0`, for `0 <= k <= 1/2` | automatic |
+| `diffusion_step` | conserves `sum(u)`; keeps `u >= 0`, for `0 <= k <= 1/2` | automatic |
 | `diffusion_step` | maximum principle, for `0 <= k <= 1/2` | hand proof in `lean/Noether/Proofs/DiffusionStep.lean` |
+| `run_diffusion` | 100 steps conserve `sum(u)` and keep `u >= 0`, for `0 <= k <= 1/2` | from `diffusion_step`'s theorems |
 | `clamp_unit` | idempotent, keeps `u >= 0` | automatic |
 | `advect_sign_slip` | conserves `sum(u)`: **false**, must fail | negative control |
 | `diffusion_step_past_cfl` | keeps `u >= 0` for `k <= 1`: **false**, must fail | negative control |
+
+`run_diffusion` calls `diffusion_step` in a loop. Its proofs never look inside
+`diffusion_step`: Lean imports what `diffusion_step` was proved to satisfy and lifts it from
+one step to all 100 by induction. The loop's proof stays the size of the loop's own code.
 
 The two negative controls in `kernels/broken.py` carry `expect_fail`. CI passes while they
 fail and fails if either ever proves, which would mean the prover had stopped telling true from
@@ -69,6 +74,13 @@ Open a pull request with one of these changes and watch the check:
   pass: they try `k = 0.25` and `0.3`, where the scheme is fine. The proofs cover every `k` the
   assumptions allow, so positivity fails, and the hand proof of the maximum principle is
   reported as stale, because it was written for the old statement.
+
+- **Reorder `diffusion_step`'s sum**, say to
+  `k * jnp.roll(u, 1) + (1 - 2 * k) * u + k * jnp.roll(u, -1)`. Its theorems are re-proved,
+  and `run_diffusion`'s stay cached: they depend on what `diffusion_step` is proved to do, not
+  on how it is written. Rewrite it as `u + k * (jnp.roll(u, 1) - 2 * u + jnp.roll(u, -1))`
+  instead and the automation can no longer prove the step keeps `u >= 0`, so the loop's
+  positivity fails with it, though both are still true.
 
 Every check runs even when an earlier one fails, so the pull request shows all of them.
 
