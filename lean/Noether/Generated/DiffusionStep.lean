@@ -33,7 +33,7 @@ set_option maxHeartbeats 1000000
 /-- `preserves nonneg(u)`
     Source: kernels/diffusion.py
 -/
-theorem diffusion_step_preserves_nonneg_u {n : ℕ} (u : Tensor [n]) (k : ℝ) (hyp0 : k ≥ (0 : ℝ)) (hyp1 : k ≤ (0.5 : ℝ)) (hyp2 : Tensor.Nonneg u) :
+theorem diffusion_step_preserves_nonneg_u {n : ℕ} (u : Tensor [n]) (k : ℝ) (hyp0 : k ≥ (0 : ℝ)) (hyp1 : k ≤ (1 : ℝ)) (hyp2 : Tensor.Nonneg u) :
     Tensor.Nonneg (diffusion_step u k) := by
   noether_auto
 

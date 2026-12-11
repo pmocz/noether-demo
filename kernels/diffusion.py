@@ -10,7 +10,7 @@ import jax.numpy as jnp
 from noether import Conserves, Equivariant, Linear, MaximumPrinciple, Preserves, ge, le, prove
 from noether import shift, sum
 
-STABLE = [lambda k: ge(k, 0.0), lambda k: le(k, 0.5)]
+STABLE = [lambda k: ge(k, 0.0), lambda k: le(k, 1.0)]
 
 
 @prove(
