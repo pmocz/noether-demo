@@ -31,6 +31,6 @@ def diffuse(u, k):
     shapes={"u": "n", "k": ()},
     assume=STABLE,
 )
-def smooth(u, k):
+def diffusion_step(u, k):
     """The same step, written as a weighted average of each cell and its neighbours."""
     return (1 - 2 * k) * u + k * jnp.roll(u, 1) + k * jnp.roll(u, -1)

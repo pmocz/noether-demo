@@ -22,6 +22,6 @@ def advect_sign_slip(u, c):
     assume=[lambda k: ge(k, 0.0), lambda k: le(k, 1.0)],
     expect_fail=["preserves nonneg(u)"],
 )
-def smooth_past_cfl(u, k):
-    """The smoother with `k` allowed up to 1: past 1/2 the centre weight goes negative."""
+def diffusion_step_past_cfl(u, k):
+    """The diffusion step with `k` allowed up to 1: past 1/2 the centre weight goes negative."""
     return (1 - 2 * k) * u + k * jnp.roll(u, 1) + k * jnp.roll(u, -1)

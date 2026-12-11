@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "jax>=0.6",
-    "noether @ git+https://github.com/pmocz/noether@9b8ba2212fa281d28496f19c010fcb0f3729e862",
+    "noether @ git+https://github.com/pmocz/noether@73ff08e890b5f64333fc6acbb7ec1c1cc4286a8a",
 ]
 
 [dependency-groups]
