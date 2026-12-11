@@ -21,7 +21,7 @@ set_option maxHeartbeats 1000000
 @[noether_simp] noncomputable def advect {n : ℕ} (u : Tensor [n]) (c : ℝ) : Tensor [n] :=
   let t0 : Tensor [n] := ((Tensor.replicate c) * u)
   let t1 : Tensor [n] := (Tensor.roll t0 (1 : ℤ))
-  let t2 : Tensor [n] := (t0 - t1)
+  let t2 : Tensor [n] := (t0 + t1)
   let t3 : Tensor [n] := (u - t2)
   t3
 
