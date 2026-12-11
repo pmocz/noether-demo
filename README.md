@@ -1,0 +1,90 @@
+# noether-demo
+
+Proving properties of JAX kernels in GitHub CI with [Noether](https://github.com/pmocz/noether).
+
+The kernels in `kernels/` are ordinary JAX. Each one declares the properties it should have,
+and on every push and pull request CI turns those declarations into Lean theorems and proves
+them, for every grid size `n`, not just the sizes a test happens to try.
+
+```python
+@prove(
+    Conserves(sum, of="u"),
+    Equivariant(under=shift(1), in_="u"),
+    Linear(in_="u"),
+    shapes={"u": "n", "c": ()},
+)
+def advect(u, c):
+    flux = c * u
+    return u - (flux - jnp.roll(flux, 1))
+```
+
+## What is proved
+
+| Kernel | Property | How |
+|---|---|---|
+| `advect` | conserves `sum(u)`, shift-equivariant, linear in `u` | automatic |
+| `diffuse` | conserves `sum(u)`, shift-equivariant, linear in `u` | automatic |
+| `smooth` | keeps `u >= 0`, for `0 <= k <= 1/2` | automatic |
+| `smooth` | maximum principle, for `0 <= k <= 1/2` | hand proof in `lean/Noether/Proofs/Smooth.lean` |
+| `clamp_unit` | idempotent, keeps `u >= 0` | automatic |
+| `advect_sign_slip` | conserves `sum(u)`: **false**, must fail | negative control |
+| `smooth_past_cfl` | keeps `u >= 0` for `k <= 1`: **false**, must fail | negative control |
+
+The two negative controls in `kernels/broken.py` carry `expect_fail`. CI passes while they
+fail and fails if either ever proves, which would mean the prover had stopped telling true from
+false.
+
+`tests/` holds ordinary numerical tests beside the proofs, at one grid size.
+
+## What CI does
+
+`.github/workflows/noether.yml`:
+
+1. Installs Lean and restores Mathlib from the cache, or downloads its prebuilt build.
+2. Runs the numerical tests.
+3. Runs `noether emit --check kernels`, which fails if a kernel's generated theorem differs
+   from the one committed in `lean/Noether/Generated/`. A change to what a kernel proves shows
+   up in the pull request's diff, as Lean.
+4. Runs `noether check --github kernels`. A failing kernel gets an annotation in the pull
+   request, and the job summary carries the results table and the trust ledger.
+
+Proof results are cached in `.noether/` between runs, keyed on each theorem's statement, the
+definitions it uses, the Noether library and the toolchain. A theorem nothing has touched is
+not proved again: a change to one kernel re-proves that kernel only, and an edit that does
+not change what JAX computes (a comment, a renamed variable) re-proves nothing. Once a week CI
+re-proves everything with the cache off.
+
+## Try it
+
+Open a pull request with one of these changes and watch the check:
+
+- **Rename a variable** in `advect`, say `flux` to `f`. JAX lowers it to the same program, so
+  the theorem is unchanged and the proof comes from the cache.
+- **Flip a sign**: change `flux - jnp.roll(flux, 1)` to `flux + jnp.roll(flux, 1)`. The drift
+  check fails first, because the theorem changed. Run `noether emit kernels`, commit
+  `lean/Noether/Generated/`, and the proof step fails with an annotation on `advect` saying
+  conservation no longer holds.
+- **Loosen the stability bound** in `diffusion.py` to `le(k, 1.0)`. Positivity and the
+  maximum principle stop holding, and the hand proof's recorded statement no longer matches, so
+  Noether reports it as stale rather than reusing it.
+
+## Running it locally
+
+```bash
+uv sync
+curl https://elan.lean-lang.org/elan-init.sh -sSf | sh   # if you don't have Lean
+(cd lean && lake exe cache get && lake build Noether)
+uv run pytest
+uv run noether check --ledger kernels
+```
+
+## How this repo was set up
+
+```bash
+uv add jax "noether @ git+https://github.com/pmocz/noether"
+uv run noether init            # copies Noether's Lean project into lean/ and fetches Mathlib
+uv run noether check kernels   # writes lean/Noether/Generated/, and a stub for anything unproved
+```
+
+Commit `lean/` except `lean/.lake/`. `noether init` copies Noether's Lean library into
+`lean/Noether/`, so after upgrading noether, copy the new library over the old one.

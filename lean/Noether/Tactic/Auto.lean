@@ -1,0 +1,288 @@
+import Noether.Lemmas.Sum
+import Noether.Lemmas.Positivity
+import Noether.Scan
+import Mathlib.Tactic.Ring
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
+
+/-!
+# `noether_auto`
+
+The tier-1 automation.  It normalises with the `noether_simp` set -- which holds
+both the `Tensor` reduction lemmas and the equation lemmas of generated
+definitions -- and then tries the standard closers.
+
+There are four shapes of goal it knows about:
+
+* **reduction goals** (`Conserves`): keep `roll` outside the sum so `sum_roll`
+  fires, then close by `ring1`;
+* **equivariance goals**: add the `noether_equiv` set, which pushes `roll`
+  inward until both sides meet;
+* **pointwise goals** (`Linear`, `Preserves`): `funext` down to real arithmetic
+  and let `ring1`/`linarith` finish, treating `t.roll k i` as an atom;
+* **loop goals**: a `Noether.iterate` in the statement means a time loop, so try
+  `iterate_preserves` / `iterate_invariant` and recurse on the one-step goal.
+  This is what makes a thousand-step time loop cost the same as one step.
+
+Every alternative ends in `done`, and closers are the `1`-suffixed variants
+(`ring1`, not `ring`).  Mathlib's `ring` *succeeds* while leaving the goal open
+when it can only `ring_nf` -- inside a `first` block that silently swallows
+every later alternative, so the right tactic is never reached.
+
+If none of them work, Noether does **not** fall back to anything weaker.  It
+writes a stub into `Noether/Proofs/` and reports the obligation as unproved.
+-/
+
+namespace Noether
+
+/-- Normalise a tensor goal without committing to a `roll` direction. -/
+macro "noether_norm" : tactic =>
+  `(tactic| simp only [noether_simp])
+
+/-- Lift a one-step property through a `Noether.iterate` / `Noether.scan` loop. -/
+macro "noether_loop" : tactic =>
+  `(tactic|
+    (simp only [noether_simp]
+     first
+       | (apply Noether.iterate_preserves
+          intro c
+          first | (simp [noether_simp]; done) | (simp [noether_simp]; ring1; done))
+       | (apply Noether.scan_preserves
+          intro c x
+          first | (simp [noether_simp]; done) | (simp [noether_simp]; ring1; done))
+       | (apply Noether.iterate_invariant
+          intro c
+          first | (simp [noether_simp]; done) | (simp [noether_simp]; ring1; done))))
+
+/-- Decompose a non-negativity goal structurally.
+
+`Nonneg (a + b)` splits into `Nonneg a` and `Nonneg b`, a broadcast weight peels
+off into a scalar side condition, and a `roll` is discharged outright.  The
+scalar leftovers (`0 ≤ 1 - 2*k`) go to `linarith`, which can use the user's
+declared assumptions -- something `positivity` cannot do.
+
+The `Nonneg` and `Pos` chains are kept separate on purpose: mixing them means
+`apply` attempts a `Pos`/`Nonneg` unification on every step, which is exactly
+the defeq blowup `attribute [irreducible]` in `Lemmas/Positivity.lean` guards
+against. -/
+macro "noether_nonneg" : tactic =>
+  `(tactic|
+    (simp only [noether_simp]
+     repeat' first
+       | assumption
+       | apply Noether.Tensor.Nonneg.add
+       | apply Noether.Tensor.Nonneg.replicate_mul
+       | apply Noether.Tensor.Nonneg.const
+       | apply Noether.Tensor.Nonneg.mul
+       | apply Noether.Tensor.Nonneg.roll
+       | apply Noether.Tensor.Nonneg.rpow
+       | apply Noether.Tensor.Nonneg.map₂_min
+       | apply Noether.Tensor.Nonneg.map₂_max_left
+       | apply Noether.Tensor.Nonneg.map₂_max_right
+       | linarith))
+
+/-- The strict counterpart of `noether_nonneg`. -/
+macro "noether_positive" : tactic =>
+  `(tactic|
+    (simp only [noether_simp]
+     repeat' first
+       | assumption
+       | apply Noether.Tensor.Pos.add
+       | apply Noether.Tensor.Pos.replicate_mul
+       | apply Noether.Tensor.Pos.roll
+       | apply Noether.Tensor.Pos.rpow
+       | apply Noether.Tensor.Pos.const
+       | apply Noether.Tensor.Pos.map₂_min
+       | apply Noether.Tensor.Pos.map₂_max_left
+       | apply Noether.Tensor.Pos.map₂_max_right
+       | linarith))
+
+/-- Either pointwise sign property. -/
+macro "noether_pos" : tactic =>
+  `(tactic| first | (noether_nonneg; done) | (noether_positive; done))
+
+/-- A clamped ratio's step times the jump it scales, when the jump is the denominator negated. -/
+theorem div_mul_sub_swap {a x y : ℝ} (h : x - y ≠ 0) : a / (x - y) * (y - x) = -a := by
+  rw [← neg_sub x y, mul_neg, div_mul_cancel₀ _ h]
+
+open Lean Elab Tactic Meta in
+/-- For each hypothesis `h : ∀ j, P j` and each local `i` of `j`'s type, add `h i`.
+
+The generated theorems state element-wise assumptions as `∀ i, …`, and the side conditions a
+division adds look the same; once a goal is down to one index, `linarith` and `field_simp` can
+use them only at that index. Real-valued locals are skipped, since no generated hypothesis
+quantifies over a real. -/
+elab "noether_specialize" : tactic => withMainContext do
+  let lctx ← getLCtx
+  let mut points : Array Expr := #[]
+  for d in lctx do
+    if d.isImplementationDetail then continue
+    let ty ← instantiateMVars d.type
+    if (← isProp ty) || ty.isConstOf ``Real then continue
+    points := points.push d.toExpr
+  let mut facts : Array (Expr × Expr) := #[]
+  for d in lctx do
+    if d.isImplementationDetail then continue
+    let ty ← instantiateMVars d.type
+    let .forallE _ dom body _ := ty | continue
+    unless body.hasLooseBVars && (← isProp ty) do continue
+    for p in points do
+      if ← isDefEq (← inferType p) dom then
+        let pf := mkApp d.toExpr p
+        facts := facts.push (pf, ← inferType pf)
+  for (pf, t) in facts do
+    liftMetaTactic fun g => do
+      let g ← g.assert `h_at t pf
+      let (_, g) ← g.intro1P
+      return [g]
+
+open Lean Elab Tactic Meta in
+/-- Every `Real.sqrt x` in the goal or a hypothesis, `x` free of bound variables. -/
+partial def sqrtArgs (e : Expr) (acc : Array Expr) : Array Expr :=
+  let acc :=
+    if e.isAppOfArity ``Real.sqrt 1 && !e.hasLooseBVars && !acc.contains e.appArg! then
+      acc.push e.appArg!
+    else acc
+  match e with
+  | .app f a => sqrtArgs a (sqrtArgs f acc)
+  | .lam _ t b _ => sqrtArgs b (sqrtArgs t acc)
+  | .forallE _ t b _ => sqrtArgs b (sqrtArgs t acc)
+  | .letE _ t v b _ => sqrtArgs b (sqrtArgs v (sqrtArgs t acc))
+  | .mdata _ b => sqrtArgs b acc
+  | .proj _ _ b => sqrtArgs b acc
+  | _ => acc
+
+open Lean Elab Tactic Meta in
+/-- For each `Real.sqrt x` in sight, add `0 ≤ √x` and, where `0 ≤ x` follows, `√x ^ 2 = x`:
+what `nlinarith` needs to reason about a sound speed or a norm. -/
+elab "noether_sqrt_facts" : tactic => withMainContext do
+  let mut found : Array Expr := sqrtArgs (← instantiateMVars (← getMainTarget)) #[]
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    found := sqrtArgs (← instantiateMVars d.type) found
+  for x in found do
+    let stx ← Term.exprToSyntax x
+    evalTactic (← `(tactic| have := Real.sqrt_nonneg $stx))
+    evalTactic (← `(tactic|
+      try have := Real.sq_sqrt (show (0 : ℝ) ≤ $stx by
+        first | positivity | assumption | linarith | nlinarith)))
+
+/-- A scalar inequality or identity through divisions, square roots, `min` and `max`.
+
+Unfolds `min`, `max` and `|·|` and splits, then clears the one division left on either side,
+its denominator positive by `positivity` or the branch's hypotheses, and closes with
+`nlinarith` given each square root's sign and square. -/
+macro "noether_ratio" : tactic =>
+  `(tactic|
+    (intros
+     try subst_vars
+     try simp only [noether_simp] at *
+     try simp only [abs_eq_max_neg, max_def, min_def, mul_one_div, one_div_mul_eq_div,
+       mul_div_assoc', ge_iff_le, gt_iff_lt, zpow_neg, zpow_ofNat] at *
+     try split_ifs at *
+     all_goals
+       (try simp only [not_le, not_lt] at *
+        noether_sqrt_facts
+        first
+          | (positivity; done)
+          | (nlinarith; done)
+          | (rw [div_le_iff₀ (by first | positivity | linarith | nlinarith)]; nlinarith)
+          | (rw [le_div_iff₀ (by first | positivity | linarith | nlinarith)]; nlinarith)
+          | (rw [div_lt_iff₀ (by first | positivity | linarith | nlinarith)]; nlinarith)
+          | (rw [lt_div_iff₀ (by first | positivity | linarith | nlinarith)]; nlinarith)
+          | (rw [div_eq_iff (by first | positivity | (apply ne_of_gt; linarith) |
+                (apply ne_of_gt; nlinarith))]; nlinarith)
+          | (rw [div_le_div_iff₀ (by first | positivity | nlinarith) (by first | positivity | nlinarith)];
+             nlinarith)
+          | (field_simp; done)
+          | (field_simp; ring1)
+          -- one fraction against zero: a polynomial in signed atoms, all one sign
+          | (field_simp
+             first
+               | (rw [div_le_iff₀ (by positivity), zero_mul, ← neg_nonneg]; ring_nf; positivity)
+               | (rw [le_div_iff₀ (by positivity), zero_mul]; ring_nf; positivity)
+               | (rw [← sub_nonneg]; ring_nf; positivity)))))
+
+/-- Case-split a pointwise goal down to linear and nonlinear arithmetic.
+
+What `jnp.where`, `abs`, `min`, `max` and `sign` lower to is piecewise: `select` over a `cmp₂`
+mask is an `if`, and `|x|`, `min`, `max` and `Real.sign` unfold to `if`s too. Descending to one
+index (`ext i` for a tensor equality), unfolding all of them and splitting every `if` leaves
+branches whose hypotheses fix every sign, which `linarith` or `nlinarith` closes. This is what
+proves a slope limiter's TVD region. A conjunction splits first, so each half meets the
+arithmetic alone. -/
+macro "noether_split" : tactic =>
+  `(tactic|
+    (intros
+     try (ext i)
+     noether_specialize
+     try simp only [noether_simp, Tensor.select_apply, Tensor.cmp₂, Tensor.mul_apply,
+       Tensor.add_apply, Tensor.sub_apply, Tensor.div_apply, Tensor.neg_apply, Tensor.map_apply,
+       Tensor.map₂_apply, Tensor.replicate_apply, decide_eq_true_eq, Real.sign] at *
+     split_ifs at * <;> (repeat' apply And.intro) <;>
+       first
+         | rfl
+         | (linarith; done)
+         -- the symmetries: what is left is a reordering, or a sign moved through
+         | (ring1; done)
+         | (simp only [mul_comm, add_comm, min_comm, max_comm, abs_neg, ← neg_add, neg_mul,
+              mul_neg, neg_neg, mul_one, one_mul, mul_zero, zero_mul, neg_zero, div_neg,
+              neg_div]; done)
+         | (simp only [← neg_add, abs_neg, neg_mul, mul_neg, neg_neg, div_neg, neg_div]; ring1; done)
+         | (nlinarith; done)
+         -- only then the second stage: `abs`, `min` and `max` as `if`s, split again
+         | (simp only [abs_eq_max_neg, max_def, min_def] at *
+            split_ifs at * <;>
+              (first
+                | rfl
+                | (linarith; done)
+                | (nlinarith; done)
+                | (ring_nf; done)
+                -- a branch of a clamped ratio: clear each denominator `linarith` shows positive
+                | (try push_neg at *
+                   repeat
+                     (first
+                       | rw [le_div_iff₀ (by linarith)] at *
+                       | rw [div_le_iff₀ (by linarith)] at *
+                       | rw [lt_div_iff₀ (by linarith)] at *
+                       | rw [div_lt_iff₀ (by linarith)] at *)
+                   try rw [div_mul_cancel₀ _ (by assumption)] at *
+                   try rw [Noether.div_mul_sub_swap (by assumption)] at *
+                   linarith)))))
+
+/-- Tier-1 proof automation for generated obligations. -/
+macro "noether_auto" : tactic =>
+  `(tactic|
+    (first
+       -- Tried BEFORE `intros`: `Nonneg t` unfolds to `∀ i, 0 ≤ t i`, so a
+       -- greedy `intros` would introduce the index and destroy the structure
+       -- `noether_pos` decomposes.  Theorem binders are already in context.
+       | (noether_pos; done)
+       | (intros
+          first
+       -- reductions and plain algebra
+       | (simp [noether_simp]; done)
+       | (simp [noether_simp]; ring1; done)
+       | (simp [noether_simp]; linarith; done)
+       | (simp [noether_simp]; positivity; done)
+       -- equivariance: push `roll` through the pointwise algebra
+       | (simp [noether_simp, noether_equiv]; done)
+       | (simp [noether_simp, noether_equiv]; ring1; done)
+       -- pointwise: descend to real arithmetic
+       | (funext i; simp [noether_simp, noether_equiv]; done)
+       | (funext i; simp [noether_simp, noether_equiv]; ring1; done)
+       | (intro i; simp [noether_simp]; done)
+       | (intro i; simp [noether_simp]
+          first | (linarith; done) | (positivity; done) | (ring1; done))
+       -- rational identities: clear the denominators, which the side conditions say are nonzero
+       | (try subst_vars
+          try simp only [noether_simp] at *
+          first | (field_simp; done) | (field_simp; ring1; done))
+       -- scalar ratios, roots, min and max
+       | (noether_ratio; done)
+       -- time loops
+       | (noether_loop; done)
+       -- piecewise pointwise goals: limiters, clamps, `jnp.where`
+       | (noether_split; done))))
+
+end Noether

@@ -1,0 +1,8 @@
+__pycache__/
+.venv/
+.pytest_cache/
+# Noether's proof cache; CI keeps its own.
+.noether/
+# Lake's build directory and the Mathlib checkout.
+lean/.lake/
+lean/Noether/Generated/_Explain.lean

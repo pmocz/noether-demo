@@ -1,0 +1,65 @@
+name: noether
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Weekly, every obligation is re-proved with the proof cache ignored.
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+jobs:
+  prove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Install elan
+        run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      # Mathlib changes only with lean-toolchain and lake-manifest.json. The Noether library
+      # changes when noether is upgraded. A miss on the full key still restores Mathlib.
+      - name: Cache the Lean toolchain, Mathlib and the Noether library
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            lean/.lake
+          key: lean-${{ runner.os }}-${{ hashFiles('lean/lean-toolchain', 'lean/lake-manifest.json') }}-${{ hashFiles('lean/lakefile.toml', 'lean/Noether.lean', 'lean/Noether/**/*.lean', '!lean/Noether/Generated/**', '!lean/Noether/Proofs/**') }}
+          restore-keys: |
+            lean-${{ runner.os }}-${{ hashFiles('lean/lean-toolchain', 'lean/lake-manifest.json') }}-
+
+      - name: Build the Lean library
+        working-directory: lean
+        run: |
+          lake exe cache get
+          lake build Noether
+
+      - name: Install Python dependencies
+        run: uv sync
+
+      - name: Numerical tests
+        run: uv run pytest
+
+      # A pull request that changes what a kernel proves must show the new theorem in its diff.
+      # Regenerate with `noether emit kernels` and commit lean/Noether/Generated/.
+      - name: Generated theorems match the committed ones
+        run: uv run noether emit --check kernels
+
+      # Proof results from earlier runs. An entry skips Lean only for a theorem whose statement,
+      # definitions, Noether library and toolchain are all unchanged.
+      - name: Restore proof results
+        uses: actions/cache@v4
+        with:
+          path: .noether
+          key: noether-proofs-${{ github.run_id }}
+          restore-keys: noether-proofs-
+
+      - name: Prove
+        run: uv run noether check --github --ledger ${{ github.event_name == 'schedule' && '--no-cache' || '' }} kernels
