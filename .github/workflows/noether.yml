@@ -19,9 +19,9 @@ jobs:
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v10.4.2
 
       - name: Install elan
         run: |
@@ -31,7 +31,7 @@ jobs:
       # Mathlib changes only with lean-toolchain and lake-manifest.json. The Noether library
       # changes when noether is upgraded. A miss on the full key still restores Mathlib.
       - name: Cache the Lean toolchain, Mathlib and the Noether library
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.elan
@@ -49,22 +49,27 @@ jobs:
       - name: Install Python dependencies
         run: uv sync
 
+      # The checks after this one run even when it fails, so a pull request shows the
+      # numerical tests, the drift check and the proofs side by side.
       - name: Numerical tests
         run: uv run pytest
 
       # A pull request that changes what a kernel proves must show the new theorem in its diff.
       # Regenerate with `noether emit kernels` and commit lean/Noether/Generated/.
       - name: Generated theorems match the committed ones
+        if: ${{ !cancelled() }}
         run: uv run noether emit --check kernels
 
       # Proof results from earlier runs. An entry skips Lean only for a theorem whose statement,
       # definitions, Noether library and toolchain are all unchanged.
       - name: Restore proof results
-        uses: actions/cache@v4
+        if: ${{ !cancelled() }}
+        uses: actions/cache@v6
         with:
           path: .noether
           key: noether-proofs-${{ github.run_id }}
           restore-keys: noether-proofs-
 
       - name: Prove
+        if: ${{ !cancelled() }}
         run: uv run noether check --github --ledger ${{ github.event_name == 'schedule' && '--no-cache' || '' }} kernels
