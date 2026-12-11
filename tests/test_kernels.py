@@ -6,7 +6,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from kernels.advection import advect
-from kernels.diffusion import diffuse, diffusion_step
+from kernels.diffusion import diffuse, diffusion_step, run_diffusion
 from kernels.limiter import clamp_unit
 
 jax.config.update("jax_enable_x64", True)
@@ -32,6 +32,12 @@ def test_both_forms_of_the_diffusion_step_agree():
 
 def test_diffusion_flattens():
     assert diffusion_step(U, 0.25).std() < U.std()
+
+
+def test_a_diffusion_run_keeps_the_total_and_the_sign():
+    out = run_diffusion(U, 0.4)
+    np.testing.assert_allclose(out.sum(), U.sum())
+    assert out.min() >= 0.0
 
 
 def test_clamp_lands_in_the_unit_interval():
